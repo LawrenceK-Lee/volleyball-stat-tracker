@@ -60,7 +60,12 @@ class TrackNetDetector:
 
         self.torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        ck = torch.load(ckpt, map_location=self.device, weights_only=True)
+        try:
+            ck = torch.load(ckpt, map_location=self.device, weights_only=True)
+        except Exception:
+            # TrackNetV3's train.py also saves numpy values (e.g. best val accuracy), which the
+            # safe loader rejects. Only load checkpoints you trained or trust.
+            ck = torch.load(ckpt, map_location=self.device, weights_only=False)
         p = ck["param_dict"]
         self.seq_len = int(p["seq_len"])
         self.bg_mode = p.get("bg_mode", "")
