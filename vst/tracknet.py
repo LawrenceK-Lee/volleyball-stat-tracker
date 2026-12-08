@@ -54,18 +54,27 @@ def heatmap_peaks(hm: np.ndarray, threshold: float = 0.5, min_area: int = 2) -> 
     return np.array(out, dtype=np.float64).reshape(-1, 3)
 
 
+def _numpy_safe_globals() -> list:
+    """numpy types that numpy scalars in a checkpoint unpickle to."""
+    core = getattr(np, "_core", None) or np.core
+    out = [core.multiarray.scalar, np.dtype]
+    dtypes = getattr(np, "dtypes", None)
+    if dtypes is not None:
+        out += [getattr(dtypes, n) for n in ("Float64DType", "Float32DType", "Int64DType", "Int32DType")
+                if hasattr(dtypes, n)]
+    return out
+
+
 class TrackNetDetector:
     def __init__(self, ckpt: str, device: str | None = None, batch: int = 4, threshold: float = 0.5):
         import torch
 
         self.torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        try:
+        # TrackNetV3's train.py also saves numpy values (e.g. best val accuracy): allow just those
+        # types in the safe loader instead of falling back to an unsafe full-pickle load.
+        with torch.serialization.safe_globals(_numpy_safe_globals()):
             ck = torch.load(ckpt, map_location=self.device, weights_only=True)
-        except Exception:
-            # TrackNetV3's train.py also saves numpy values (e.g. best val accuracy), which the
-            # safe loader rejects. Only load checkpoints you trained or trust.
-            ck = torch.load(ckpt, map_location=self.device, weights_only=False)
         p = ck["param_dict"]
         self.seq_len = int(p["seq_len"])
         self.bg_mode = p.get("bg_mode", "")
