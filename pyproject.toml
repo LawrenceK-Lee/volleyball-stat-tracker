@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vst"
+version = "0.1.0"
+description = "Volleyball VOD stat tracker: contacts, rallies and point outcomes from match video"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+    "scipy",
+    "opencv-python",
+    "pandas",
+    "jinja2",
+    "scikit-learn",
+]
+
+[project.optional-dependencies]
+# Install torch with CUDA first, from the PyTorch index (see README), then: pip install -e .[models]
+models = ["ultralytics>=8.4", "supervision<0.30", "torch", "torchvision"]
+dev = ["pytest"]
+
+[project.scripts]
+vst = "vst.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vst*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

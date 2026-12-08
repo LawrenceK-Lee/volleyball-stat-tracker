@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.egg-info/
+out/
+videos/
+*.mp4
+*.mov
+*.pt
+*.joblib
+third_party/TrackNetV3/
+.pytest_cache/

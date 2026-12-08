@@ -1,0 +1,138 @@
+"""Label ball positions on a rally clip, in TrackNetV3's training-data layout.
+
+    data/<split>/match<N>/video/<rally>.mp4
+    data/<split>/match<N>/csv/<rally>_ball.csv     columns: Frame, Visibility, X, Y
+
+Keys: left-click = ball here (and next frame), n = no ball visible (and next frame),
+      right-click = same position as the previous frame (and next frame),
+      d / a = next / previous frame without labelling, i = fill gaps of up to 5 frames between
+      labelled frames by interpolation, s = save, q / Esc = save and quit.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+
+def cut_clip(video: str, start_s: float, end_s: float, out_path: Path) -> int:
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(start_s * fps)))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    vw = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    n = 0
+    for _ in range(int(round((end_s - start_s) * fps))):
+        ok, fr = cap.read()
+        if not ok:
+            break
+        vw.write(fr)
+        n += 1
+    cap.release()
+    vw.release()
+    return n
+
+
+def interpolate_gaps(labels: pd.DataFrame, max_gap: int = 5) -> pd.DataFrame:
+    """Fill unlabelled frames between two visible labels at most `max_gap` frames apart."""
+    out = labels.copy()
+    vis = out[out.Visibility == 1]
+    for (fa, xa, ya), (fb, xb, yb) in zip(vis[["Frame", "X", "Y"]].values[:-1], vis[["Frame", "X", "Y"]].values[1:]):
+        gap = int(fb - fa)
+        if 1 < gap <= max_gap:
+            between = out.Frame.between(fa + 1, fb - 1) & (out.Visibility < 0)
+            for i in out.index[between]:
+                k = (out.at[i, "Frame"] - fa) / gap
+                out.loc[i, ["Visibility", "X", "Y"]] = [1, round(xa + (xb - xa) * k), round(ya + (yb - ya) * k)]
+    return out
+
+
+def label(clip: Path, csv_path: Path) -> None:
+    cap = cv2.VideoCapture(str(clip))
+    frames = []
+    while True:
+        ok, fr = cap.read()
+        if not ok:
+            break
+        frames.append(fr)
+    cap.release()
+    n = len(frames)
+    if csv_path.exists():
+        labels = pd.read_csv(csv_path)
+    else:
+        labels = pd.DataFrame({"Frame": np.arange(n), "Visibility": -1, "X": 0, "Y": 0})  # -1 = not labelled yet
+    h, w = frames[0].shape[:2]
+    scale = min(1.0, 1600 / w, 900 / h)
+    win = "vst label-ball"
+    cv2.namedWindow(win)
+    state = {"click": None}
+
+    def on_mouse(event, x, y, flags, param):
+        if event == cv2.EVENT_LBUTTONDOWN:
+            state["click"] = ("set", x / scale, y / scale)
+        elif event == cv2.EVENT_RBUTTONDOWN:
+            state["click"] = ("same", 0, 0)
+
+    cv2.setMouseCallback(win, on_mouse)
+
+    def save():
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        out = labels.copy()
+        out.loc[out.Visibility < 0, ["Visibility", "X", "Y"]] = [0, 0, 0]  # unlabelled = not visible
+        out.astype(int).to_csv(csv_path, index=False)
+
+    i = 0
+    while True:
+        img = frames[i].copy()
+        for j in range(max(0, i - 8), i):  # recent labels as a trail
+            r = labels.iloc[j]
+            if r.Visibility == 1:
+                cv2.circle(img, (int(r.X), int(r.Y)), 3, (0, 200, 255), -1)
+        r = labels.iloc[i]
+        if r.Visibility == 1:
+            cv2.circle(img, (int(r.X), int(r.Y)), 10, (0, 255, 0), 2)
+        disp = cv2.resize(img, None, fx=scale, fy=scale) if scale < 1 else img
+        done = int((labels.Visibility >= 0).sum())
+        status = {-1: "unlabelled", 0: "no ball", 1: "ball"}[int(r.Visibility)]
+        cv2.rectangle(disp, (0, 0), (disp.shape[1], 26), (0, 0, 0), -1)
+        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move i=interp s=save q=quit",
+                    (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+        cv2.imshow(win, disp)
+        key = cv2.waitKey(20) & 0xFF
+        c, state["click"] = state["click"], None
+        if c is not None:
+            if c[0] == "set":
+                labels.loc[i, ["Visibility", "X", "Y"]] = [1, round(c[1]), round(c[2])]
+            elif i > 0 and labels.at[i - 1, "Visibility"] == 1:
+                labels.loc[i, ["Visibility", "X", "Y"]] = [1, labels.at[i - 1, "X"], labels.at[i - 1, "Y"]]
+            i = min(n - 1, i + 1)
+        elif key == ord("n"):
+            labels.loc[i, ["Visibility", "X", "Y"]] = [0, 0, 0]
+            i = min(n - 1, i + 1)
+        elif key == ord("d"):
+            i = min(n - 1, i + 1)
+        elif key == ord("a"):
+            i = max(0, i - 1)
+        elif key == ord("i"):
+            labels = interpolate_gaps(labels)
+        elif key == ord("s"):
+            save()
+        elif key in (ord("q"), 27):
+            save()
+            break
+    cv2.destroyWindow(win)
+    print(f"saved {csv_path} ({int((labels.Visibility == 1).sum())} ball frames of {n})")
+
+
+def run(video: str, start_s: float, end_s: float, data_dir: str, match: int, rally: str,
+        split: str = "train") -> None:
+    root = Path(data_dir) / split / f"match{match}"
+    clip = root / "video" / f"{rally}.mp4"
+    if not clip.exists():
+        n = cut_clip(video, start_s, end_s, clip)
+        print(f"cut {n} frames -> {clip}")
+    label(clip, root / "csv" / f"{rally}_ball.csv")
