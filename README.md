@@ -48,24 +48,14 @@ The public TrackNetV3 checkpoints were trained on **badminton shuttlecocks**. Th
 volleyball. Until you have a volleyball checkpoint, `process` falls back to YOLO's generic
 "sports ball" class, which misses most fast or blurry balls.
 
-To train one:
+To train one (these steps were checked end to end on dummy data):
 
-1. Label rallies from your own footage. Use several matches and lighting conditions; start with
-   about 20 rallies.
-   ```powershell
-   .venv\Scripts\python -m vst label-ball match.mp4 --start 63 --end 71.5 --match 1 --rally 1_01_00 --data third_party\TrackNetV3\data
-   ```
-   Click the ball in each frame (each click moves to the next frame), press `n` when the ball isn't
-   visible, `i` to interpolate short gaps, and `q` to save.
-2. Train with TrackNetV3's own scripts, from inside `third_party/TrackNetV3` (they expect `data/`
-   there). Run `pip install parse tensorboard pillow` first, then:
-   ```powershell
-   python preprocess.py
-   python train.py --model_name TrackNet --seq_len 8 --epochs 30 --batch_size 10 --bg_mode concat --alpha 0.5 --save_dir exp --verbose
-   ```
-   Use only the `train` split: `preprocess.py` takes the validation set out of it, and its `test`
-   handling is specific to the badminton dataset. *These training steps haven't been run yet.*
-3. Pass the checkpoint with `--tracknet exp\TrackNet_best.pt`.
+1. Label rallies with `vst label-ball` into `third_party\TrackNetV3\data	rain\match<N>`.
+   Each match folder needs at least 2 rallies, because the last one is held back for validation.
+2. Create an empty `third_party\TrackNetV3\data	est` folder, which `preprocess.py` requires.
+3. From `third_party\TrackNetV3`, run `preprocess.py`, then `train.py`. Training needs
+   `pip install parse tensorboard pillow pycocotools`.
+4. Run `vst process ... --tracknet third_party\TrackNetV3\exp\TrackNet_best.pt`.
 
 ## How it works
 
