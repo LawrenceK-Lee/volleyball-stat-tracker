@@ -55,14 +55,8 @@ volleyball. Until you have a volleyball checkpoint, `process` falls back to YOLO
 
 To train one (these steps were checked end to end on dummy data):
 
-1. Label rallies from your own footage into `third_party\TrackNetV3\data\train\match<N>`. Use
-   several matches and lighting conditions; start with about 20 rallies. Each match folder needs at
-   least 2 rallies, because the last one is held back for validation.
-   ```powershell
-   .venv\Scripts\python -m vst label-ball match.mp4 --start 63 --end 71.5 --match 1 --rally 1_01_00 --data third_party\TrackNetV3\data
-   ```
-   Click the ball in each frame (each click moves to the next frame), press `n` when the ball isn't
-   visible, `i` to interpolate short gaps, and `q` to save.
+1. Label rallies from your own footage (details in [Labelling the ball](#labelling-the-ball) below).
+   Start with about 20 rallies spread over several matches.
 2. Create an empty `third_party\TrackNetV3\data\test` folder, which `preprocess.py` requires.
 3. Train with TrackNetV3's own scripts, from inside `third_party\TrackNetV3`. Run
    `pip install parse tensorboard pillow pycocotools` first, then:
@@ -71,6 +65,77 @@ To train one (these steps were checked end to end on dummy data):
    python train.py --model_name TrackNet --seq_len 8 --epochs 30 --batch_size 10 --bg_mode concat --alpha 0.5 --save_dir exp --verbose
    ```
 4. Run `vst process ... --tracknet third_party\TrackNetV3\exp\TrackNet_best.pt`.
+
+### Labelling the ball
+
+You label one rally at a time. `vst label-ball` cuts the rally out of the full video, then opens it
+frame by frame so you can click the ball.
+
+**1. Find the rally's start and end time.** Open the video in any player and note, in seconds:
+- **Start:** about 1 s before the serve. If the server is out of frame, use the moment the ball first appears.
+- **End:** about 1 s after the ball hits the floor or the rally is clearly over.
+
+For example, 1:03 to 1:11.5 is `--start 63 --end 71.5`. A typical rally is 5–15 s, which is
+150–450 frames at 30 fps.
+
+**2. Run the labeller.**
+```powershell
+.venv\Scripts\python -m vst label-ball videos\match1.mp4 --start 63 --end 71.5 --match 1 --rally r01 --data third_party\TrackNetV3\data
+```
+- `--match N`: one number per recording. Use a new number for each video, venue or camera
+  position, and the same number for every rally from that video.
+- `--rally`: any name that is unique within that match, such as `r01`, `r02` and so on.
+- Results go to `third_party\TrackNetV3\data\train\match<N>\`:
+  - the cut clip: `video\<rally>.mp4`
+  - your labels: `csv\<rally>_ball.csv` (columns Frame, Visibility, X, Y)
+- Rerunning the same `--match`/`--rally` reopens the saved clip and labels. That lets you review or
+  fix a rally.
+
+**3. Label every frame.** The top bar shows the frame number, this frame's state (`unlabelled`,
+`ball` or `no ball`) and how many frames are done. The last 8 labels are drawn as orange dots, so you
+can see the ball's path.
+
+| Input | What it does |
+|---|---|
+| left-click | the ball is here; moves to the next frame |
+| `n` | no ball visible in this frame; moves to the next frame |
+| right-click | the ball hasn't moved since the previous frame (copies that position); moves on |
+| `d` / `a` | next / previous frame without changing anything, to go back and fix a click |
+| `i` | fills gaps of up to 5 unlabelled frames between two labelled balls, in a straight line |
+| `s` | save |
+| `q` / Esc | save and quit |
+
+To fix a mistake, press `a` to go back to that frame and click again, or press `n`.
+
+**Where to click.** Consistent labels matter more than speed. The model learns exactly what you
+click.
+- **Centre of the ball.** If it's motion-blurred into a streak, click the middle of the streak.
+- **Partly hidden** (behind a hand, the net or a player): still click where the centre is. Press
+  `n` only when you genuinely can't see any of the ball.
+- **Our rally ball only.** Ignore balls on neighbouring courts and balls lying on the floor. If our
+  ball is out of frame or fully hidden, press `n`, even if other balls are visible.
+- **Ball held or still before the serve:** click it (right-click is quickest).
+- **Fast flights:** clicking every 2nd–3rd frame with `d`, then pressing `i`, is faster. Only do this
+  where the ball flies in a straight line. Never interpolate across a contact or a bounce: click
+  the contact frame itself.
+
+**You can stop part-way.** Press `q`, and later rerun the same command. It reopens at the first
+frame you haven't labelled, and those frames are still `unlabelled`, so `i` can fill them. When you
+quit, the labeller prints how many frames are left. Frames you never label are saved as `no ball` for
+training. The list of frames still to do is kept in `csv\<rally>_ball.unlabelled.json`, which is
+deleted once the rally is fully labelled.
+
+**4. Choose rallies that cover the hard cases.** The model only learns what it sees. Aim for at
+least 2 rallies per match, because TrackNetV3 holds the last rally of each match back for
+validation. Across the set, include:
+- different matches, halls, lighting and times of day
+- serves where the server is out of frame, and high sets or free balls near the ceiling or lights
+- hard driven attacks (heavy blur), tips, and blocks at the net
+- the ball crossing in front of players, the referee or other courts' balls
+- rallies where a ball from another court rolls through
+
+About 20 rallies (roughly 5,000 frames, an hour or two of clicking) is enough for a first model.
+If it still misses balls in some situation, label more rallies of that situation and retrain.
 
 ## How it works
 
