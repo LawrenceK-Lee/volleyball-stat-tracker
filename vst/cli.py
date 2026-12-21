@@ -16,7 +16,8 @@ def cmd_calibrate(a) -> None:
     calib.save(a.out)
     check = Path(a.out).with_suffix(".check.jpg")
     cv2.imwrite(str(check), draw_overlay(frame, calib))
-    msg = f"saved {a.out} ({len(calib.points_img)} points"
+    n_line_clicks = sum(len(v) for v in calib.lines_img.values())
+    msg = f"saved {a.out} ({len(calib.points_img)} points, {len(calib.lines_img)} lines / {n_line_clicks} line clicks"
     if calib.has_pose:
         msg += f", camera pose reprojection error {calib.reproj_error_px:.1f} px"
     else:
@@ -49,7 +50,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="vst", description="Volleyball VOD stat tracker")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    c = sub.add_parser("calibrate", help="click court points (and referee zone) on a frame")
+    c = sub.add_parser("calibrate", help="click court lines/points (and referee zone) on a frame")
     c.add_argument("video")
     c.add_argument("--out", required=True, help="calibration json to write")
     c.add_argument("--frame", type=int, default=0, help="frame to click on (pick one with a clear court)")

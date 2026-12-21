@@ -11,7 +11,7 @@ python -m venv .venv
 .venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 .venv\Scripts\python -m pip install -e ".[models,dev]"
 git clone --depth 1 https://github.com/qaz812345/TrackNetV3.git third_party/TrackNetV3
-.venv\Scripts\python -m pytest            # 37 tests, no GPU or video needed
+.venv\Scripts\python -m pytest            # no GPU or video needed
 ```
 
 YOLO11 weights (`yolo11m.pt`, `yolo11m-pose.pt`) download automatically on first use.
@@ -19,9 +19,14 @@ YOLO11 weights (`yolo11m.pt`, `yolo11m-pose.pt`) download automatically on first
 ## Workflow
 
 ```powershell
-# 1. Calibrate once per camera position. Click the court points you can see; press s to skip
-#    one that's out of frame. Click BOTH net tops (top of the net at each antenna) to enable
-#    3D, then draw a polygon around the referee.
+# 1. Calibrate once per camera position. Corners don't need to be visible:
+#    - LINES: for each court line named at the top, click 2+ spots anywhere along it, or press
+#      Enter to skip it. You need 2 lines across the court plus 2 sidelines (or mix with points).
+#    - POINTS: click BOTH net tops (top of the net at each antenna) to enable 3D; the corner and
+#      intersection points after that are optional (Enter skips). f finishes a stage, u undoes.
+#    - CHECK: the fitted court is drawn in green. Enter accepts, r goes back to fix clicks.
+#      If there isn't enough to fit, it says what's missing and keeps your clicks.
+#    - Then draw a polygon around the referee.
 .venv\Scripts\python -m vst calibrate match.mp4 --out calib.json --frame 300
 #    -> also writes calib.check.jpg with the court drawn on top, so you can check it.
 
@@ -71,7 +76,7 @@ To train one (these steps were checked end to end on dummy data):
 
 | Stage | Module | Notes |
 |---|---|---|
-| Calibration | `calibrate.py` | Floor homography from ≥4 court points. With the net tops added, a full camera pose (focal length estimated). |
+| Calibration | `calibrate.py` | Floor homography from clicked court lines and/or points (corners not needed): normalised DLT, then refinement in pixels; degenerate click sets are refused. With the net tops added, a full camera pose (focal length estimated). |
 | Court mask | `court_mask.py` | Keeps players whose feet are on our court (plus margins). For the ball it also checks **apparent size**, see below. |
 | Players | `players.py` | YOLO11 (FP16) + ByteTrack. Feet mapped to court metres. |
 | Ball | `tracknet.py`, `ball.py` | TrackNetV3 returns every heatmap blob, not just the strongest. Tracking uses motion-predicted gating, and switches only to a new track that continues the rally ball's trajectory. Tracks broken at contacts are chained back together. |
