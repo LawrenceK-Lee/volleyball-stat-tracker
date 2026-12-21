@@ -103,6 +103,7 @@ seeing the ball, press `t` to hide them.
 | `n` | no ball visible in this frame; moves to the next frame |
 | right-click | the ball hasn't moved since the previous frame (copies that position); moves on |
 | `d` / `a` | next / previous frame without changing anything, to go back and fix a click |
+| Shift+`d` / Shift+`a` | jump 10 frames forward / back without changing anything (Caps Lock must be off, or plain `d`/`a` will jump too) |
 | `r` | fills gaps of up to 10 unlabelled frames between two labelled balls, in a straight line |
 | `t` | hides or shows the orange trail and the green marker (press again to bring them back) |
 | `s` | save |

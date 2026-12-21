@@ -9,7 +9,7 @@ and listed in the sidecar json; reopening the rally restores them as unlabelled.
 
 Keys: left-click = ball here (and next frame), n = no ball visible (and next frame),
       right-click = same position as the previous frame (and next frame),
-      d / a = next / previous frame without labelling, r = fill gaps of up to 10 frames between
+      d / a = next / previous frame without labelling, D / A (shift) = 10 frames forward / back, r = fill gaps of up to 10 frames between
       labelled frames by interpolation, t = hide/show the trail and label markers, s = save, q / Esc = save and quit (rerun to resume).
 """
 
@@ -57,6 +57,7 @@ def interpolate_gaps(labels: pd.DataFrame, max_gap: int = 10) -> pd.DataFrame:
     return out
 
 
+SKIP_FRAMES = 10  # shift+d / shift+a jump
 TRAIL_CLEAR_PX = 25  # trail dots closer than this (display px) to the latest label are not drawn
 
 
@@ -137,7 +138,7 @@ def label(clip: Path, csv_path: Path) -> None:
         done = int((labels.Visibility >= 0).sum())
         status = {-1: "unlabelled", 0: "no ball", 1: "ball"}[int(r.Visibility)]
         cv2.rectangle(disp, (0, 0), (disp.shape[1], 26), (0, 0, 0), -1)
-        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move r=interp t=hide marks s=save q=quit",
+        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move A/D=10 r=interp t=hide marks s=save q=quit",
                     (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
         cv2.imshow(win, disp)
         key = cv2.waitKey(20) & 0xFF
@@ -155,6 +156,10 @@ def label(clip: Path, csv_path: Path) -> None:
             i = min(n - 1, i + 1)
         elif key == ord("a"):
             i = max(0, i - 1)
+        elif key == ord("D"):  # shift+d
+            i = min(n - 1, i + SKIP_FRAMES)
+        elif key == ord("A"):  # shift+a
+            i = max(0, i - SKIP_FRAMES)
         elif key == ord("r"):
             labels = interpolate_gaps(labels)
         elif key == ord("t"):
