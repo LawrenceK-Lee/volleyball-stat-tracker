@@ -45,3 +45,12 @@ def test_resume_keeps_unlabelled_frames(tmp_path):
     save_labels(back, csv)
     assert not (tmp_path / "csv" / "r01_ball.unlabelled.json").exists()
     assert (load_labels(csv, 10).Visibility >= 0).all()
+
+
+def test_interpolate_default_fills_up_to_10_missing_frames():
+    labels = pd.DataFrame({"Frame": range(25), "Visibility": -1, "X": 0, "Y": 0})
+    for f, x in [(0, 0), (11, 110), (23, 230)]:  # 10 missing, then 11 missing
+        labels.loc[f, ["Visibility", "X", "Y"]] = [1, x, 0]
+    out = interpolate_gaps(labels)
+    assert (out.Visibility[1:11] == 1).all() and out.X[5] == 50
+    assert (out.Visibility[12:23] == -1).all()
