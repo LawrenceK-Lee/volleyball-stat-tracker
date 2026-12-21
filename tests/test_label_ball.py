@@ -23,3 +23,25 @@ def test_cut_clip(tmp_path):
     vw.release()
     n = cut_clip(str(src), 1.0, 2.0, tmp_path / "data" / "train" / "match1" / "video" / "1_01_00.mp4")
     assert n == 30
+
+
+def test_resume_keeps_unlabelled_frames(tmp_path):
+    from vst.label_ball import load_labels, save_labels
+
+    csv = tmp_path / "csv" / "r01_ball.csv"
+    labels = load_labels(csv, 10)
+    labels.loc[0, ["Visibility", "X", "Y"]] = [1, 50, 60]
+    labels.loc[1, ["Visibility", "X", "Y"]] = [0, 0, 0]  # pressed n
+    labels.loc[4, ["Visibility", "X", "Y"]] = [1, 90, 70]
+    save_labels(labels, csv)
+
+    written = pd.read_csv(csv)
+    assert set(written.Visibility) <= {0, 1}  # TrackNetV3 format
+    back = load_labels(csv, 10)
+    assert back.Visibility.tolist() == [1, 0, -1, -1, 1, -1, -1, -1, -1, -1]
+    assert interpolate_gaps(back).Visibility.tolist()[2:4] == [1, 1]  # i still fills the gap
+
+    back.loc[back.Visibility < 0, "Visibility"] = 0  # finish the rally
+    save_labels(back, csv)
+    assert not (tmp_path / "csv" / "r01_ball.unlabelled.json").exists()
+    assert (load_labels(csv, 10).Visibility >= 0).all()

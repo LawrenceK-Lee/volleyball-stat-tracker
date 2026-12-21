@@ -2,16 +2,22 @@
 
     data/<split>/match<N>/video/<rally>.mp4
     data/<split>/match<N>/csv/<rally>_ball.csv     columns: Frame, Visibility, X, Y
+    data/<split>/match<N>/csv/<rally>_ball.unlabelled.json   frames not labelled yet (resume info)
+
+TrackNetV3 only accepts Visibility 0/1, so frames you haven't reached are written as 0 in the csv
+and listed in the sidecar json; reopening the rally restores them as unlabelled.
 
 Keys: left-click = ball here (and next frame), n = no ball visible (and next frame),
       right-click = same position as the previous frame (and next frame),
       d / a = next / previous frame without labelling, i = fill gaps of up to 5 frames between
-      labelled frames by interpolation, s = save, q / Esc = save and quit.
+      labelled frames by interpolation, s = save, q / Esc = save and quit (rerun to resume).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+
+import json
 
 import cv2
 import numpy as np
@@ -51,6 +57,36 @@ def interpolate_gaps(labels: pd.DataFrame, max_gap: int = 5) -> pd.DataFrame:
     return out
 
 
+def _sidecar(csv_path: Path) -> Path:
+    return csv_path.with_name(csv_path.name.replace("_ball.csv", "") + "_ball.unlabelled.json")
+
+
+def save_labels(labels: pd.DataFrame, csv_path: Path) -> None:
+    """Write TrackNetV3's csv (unlabelled -> not visible) and remember which frames were unlabelled."""
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    out = labels.copy()
+    todo = out.Visibility < 0
+    out.loc[todo, ["Visibility", "X", "Y"]] = [0, 0, 0]
+    out.astype(int).to_csv(csv_path, index=False)
+    side = _sidecar(csv_path)
+    if todo.any():
+        side.write_text(json.dumps([int(f) for f in out.Frame[todo]]))
+    elif side.exists():
+        side.unlink()
+
+
+def load_labels(csv_path: Path, n_frames: int) -> pd.DataFrame:
+    """Labels for a clip of n_frames; frames saved as unlabelled come back as Visibility -1."""
+    if not csv_path.exists():
+        return pd.DataFrame({"Frame": np.arange(n_frames), "Visibility": -1, "X": 0, "Y": 0})
+    labels = pd.read_csv(csv_path)
+    side = _sidecar(csv_path)
+    if side.exists():
+        todo = labels.Frame.isin(json.loads(side.read_text()))
+        labels.loc[todo, ["Visibility", "X", "Y"]] = [-1, 0, 0]
+    return labels
+
+
 def label(clip: Path, csv_path: Path) -> None:
     cap = cv2.VideoCapture(str(clip))
     frames = []
@@ -61,10 +97,7 @@ def label(clip: Path, csv_path: Path) -> None:
         frames.append(fr)
     cap.release()
     n = len(frames)
-    if csv_path.exists():
-        labels = pd.read_csv(csv_path)
-    else:
-        labels = pd.DataFrame({"Frame": np.arange(n), "Visibility": -1, "X": 0, "Y": 0})  # -1 = not labelled yet
+    labels = load_labels(csv_path, n)  # Visibility -1 = not labelled yet
     h, w = frames[0].shape[:2]
     scale = min(1.0, 1600 / w, 900 / h)
     win = "vst label-ball"
@@ -80,12 +113,10 @@ def label(clip: Path, csv_path: Path) -> None:
     cv2.setMouseCallback(win, on_mouse)
 
     def save():
-        csv_path.parent.mkdir(parents=True, exist_ok=True)
-        out = labels.copy()
-        out.loc[out.Visibility < 0, ["Visibility", "X", "Y"]] = [0, 0, 0]  # unlabelled = not visible
-        out.astype(int).to_csv(csv_path, index=False)
+        save_labels(labels, csv_path)
 
-    i = 0
+    todo = np.flatnonzero(labels.Visibility.values < 0)
+    i = int(todo[0]) if len(todo) else 0  # resume at the first unlabelled frame
     while True:
         img = frames[i].copy()
         for j in range(max(0, i - 8), i):  # recent labels as a trail
@@ -125,7 +156,9 @@ def label(clip: Path, csv_path: Path) -> None:
             save()
             break
     cv2.destroyWindow(win)
-    print(f"saved {csv_path} ({int((labels.Visibility == 1).sum())} ball frames of {n})")
+    left = int((labels.Visibility < 0).sum())
+    msg = f"saved {csv_path} ({int((labels.Visibility == 1).sum())} ball frames of {n}"
+    print(msg + (f"; {left} frames still unlabelled, rerun the same command to continue)" if left else ")"))
 
 
 def run(video: str, start_s: float, end_s: float, data_dir: str, match: int, rally: str,
