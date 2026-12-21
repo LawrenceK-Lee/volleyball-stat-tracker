@@ -103,7 +103,7 @@ seeing the ball, press `t` to hide them.
 | `n` | no ball visible in this frame; moves to the next frame |
 | right-click | the ball hasn't moved since the previous frame (copies that position); moves on |
 | `d` / `a` | next / previous frame without changing anything, to go back and fix a click |
-| `i` | fills gaps of up to 5 unlabelled frames between two labelled balls, in a straight line |
+| `r` | fills gaps of up to 10 unlabelled frames between two labelled balls, in a straight line |
 | `t` | hides or shows the orange trail and the green marker (press again to bring them back) |
 | `s` | save |
 | `q` / Esc | save and quit |
@@ -118,12 +118,12 @@ click.
 - **Our rally ball only.** Ignore balls on neighbouring courts and balls lying on the floor. If our
   ball is out of frame or fully hidden, press `n`, even if other balls are visible.
 - **Ball held or still before the serve:** click it (right-click is quickest).
-- **Fast flights:** clicking every 2nd–3rd frame with `d`, then pressing `i`, is faster. Only do this
+- **Fast flights:** clicking every 3rd–5th frame (skip with `d`), then pressing `r`, is faster. Only do this
   where the ball flies in a straight line. Never interpolate across a contact or a bounce: click
   the contact frame itself.
 
 **You can stop part-way.** Press `q`, and later rerun the same command. It reopens at the first
-frame you haven't labelled, and those frames are still `unlabelled`, so `i` can fill them. When you
+frame you haven't labelled, and those frames are still `unlabelled`, so `r` can fill them. When you
 quit, the labeller prints how many frames are left. Frames you never label are saved as `no ball` for
 training. The list of frames still to do is kept in `csv\<rally>_ball.unlabelled.json`, which is
 deleted once the rally is fully labelled.

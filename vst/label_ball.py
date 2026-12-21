@@ -9,7 +9,7 @@ and listed in the sidecar json; reopening the rally restores them as unlabelled.
 
 Keys: left-click = ball here (and next frame), n = no ball visible (and next frame),
       right-click = same position as the previous frame (and next frame),
-      d / a = next / previous frame without labelling, i = fill gaps of up to 5 frames between
+      d / a = next / previous frame without labelling, r = fill gaps of up to 10 frames between
       labelled frames by interpolation, t = hide/show the trail and label markers, s = save, q / Esc = save and quit (rerun to resume).
 """
 
@@ -43,13 +43,13 @@ def cut_clip(video: str, start_s: float, end_s: float, out_path: Path) -> int:
     return n
 
 
-def interpolate_gaps(labels: pd.DataFrame, max_gap: int = 5) -> pd.DataFrame:
-    """Fill unlabelled frames between two visible labels at most `max_gap` frames apart."""
+def interpolate_gaps(labels: pd.DataFrame, max_gap: int = 10) -> pd.DataFrame:
+    """Fill runs of up to `max_gap` unlabelled frames lying between two visible labels."""
     out = labels.copy()
     vis = out[out.Visibility == 1]
     for (fa, xa, ya), (fb, xb, yb) in zip(vis[["Frame", "X", "Y"]].values[:-1], vis[["Frame", "X", "Y"]].values[1:]):
         gap = int(fb - fa)
-        if 1 < gap <= max_gap:
+        if 1 < gap <= max_gap + 1:
             between = out.Frame.between(fa + 1, fb - 1) & (out.Visibility < 0)
             for i in out.index[between]:
                 k = (out.at[i, "Frame"] - fa) / gap
@@ -137,7 +137,7 @@ def label(clip: Path, csv_path: Path) -> None:
         done = int((labels.Visibility >= 0).sum())
         status = {-1: "unlabelled", 0: "no ball", 1: "ball"}[int(r.Visibility)]
         cv2.rectangle(disp, (0, 0), (disp.shape[1], 26), (0, 0, 0), -1)
-        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move i=interp t=hide marks s=save q=quit",
+        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move r=interp t=hide marks s=save q=quit",
                     (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
         cv2.imshow(win, disp)
         key = cv2.waitKey(20) & 0xFF
@@ -155,7 +155,7 @@ def label(clip: Path, csv_path: Path) -> None:
             i = min(n - 1, i + 1)
         elif key == ord("a"):
             i = max(0, i - 1)
-        elif key == ord("i"):
+        elif key == ord("r"):
             labels = interpolate_gaps(labels)
         elif key == ord("t"):
             show_marks = not show_marks
