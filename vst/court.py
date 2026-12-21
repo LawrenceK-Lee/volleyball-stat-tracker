@@ -53,6 +53,30 @@ POINT_HINTS: dict[str, str] = {
 }
 
 
+# Court lines as homogeneous floor lines (a, b, c): a*x + b*y + c = 0, normalised so a^2+b^2 = 1
+# (so a*x + b*y + c is the distance in metres). Clicking anywhere along a visible line is enough:
+# corners do not need to be in frame. Order = the order calibration asks for them.
+COURT_LINES: dict[str, tuple[float, float, float]] = {
+    "near_end_line": (0.0, 1.0, 0.0),
+    "left_sideline": (1.0, 0.0, 0.0),
+    "right_sideline": (1.0, 0.0, -COURT_W),
+    "near_attack_line": (0.0, 1.0, -(NET_Y - ATTACK_LINE_DIST)),
+    "centre_line": (0.0, 1.0, -NET_Y),
+    "far_attack_line": (0.0, 1.0, -(NET_Y + ATTACK_LINE_DIST)),
+    "far_end_line": (0.0, 1.0, -COURT_L),
+}
+
+LINE_HINTS: dict[str, str] = {
+    "near_end_line": "near end line (closest to camera, runs across the court)",
+    "left_sideline": "left sideline (runs away from the camera)",
+    "right_sideline": "right sideline (runs away from the camera)",
+    "near_attack_line": "near attack line (3 m line, your side of the net)",
+    "centre_line": "centre line (on the floor under the net)",
+    "far_attack_line": "far attack line (3 m line, other side of the net)",
+    "far_end_line": "far end line",
+}
+
+
 def world_point(name: str, net: str = "men") -> tuple[float, float, float]:
     x, y, z = REFERENCE_POINTS[name]
     return (x, y, NET_HEIGHT[net] if z is None else z)

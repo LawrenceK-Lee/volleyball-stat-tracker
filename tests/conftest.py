@@ -26,8 +26,8 @@ def look_at(cam, target, up=(0, 0, 1)):
 class SyntheticCamera:
     """An elevated phone camera behind the near end line, like the real setup."""
 
-    def __init__(self, pos=(4.5, -5.0, 4.0), target=(4.5, 10.0, 0.0)):
-        self.K = np.array([[F, 0, W / 2], [0, F, H / 2], [0, 0, 1]])
+    def __init__(self, pos=(4.5, -5.0, 4.0), target=(4.5, 10.0, 0.0), f=F):
+        self.K = np.array([[f, 0, W / 2], [0, f, H / 2], [0, 0, 1]])
         self.rvec, self.tvec = look_at(pos, target)
 
     def project(self, pts3d) -> np.ndarray:
