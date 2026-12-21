@@ -92,8 +92,10 @@ For example, 1:03 to 1:11.5 is `--start 63 --end 71.5`. A typical rally is 5–1
   fix a rally.
 
 **3. Label every frame.** The top bar shows the frame number, this frame's state (`unlabelled`,
-`ball` or `no ball`) and how many frames are done. The last 8 labels are drawn as orange dots, so you
-can see the ball's path.
+`ball` or `no ball`) and how many frames are done. Recent labels are drawn as small orange dots so you
+can see the ball's path, and the current frame's label as a green ring. Dots near the last
+label are left out, so they don't sit on top of the ball. If they get in the way of
+seeing the ball, press `t` to hide them.
 
 | Input | What it does |
 |---|---|
@@ -102,6 +104,7 @@ can see the ball's path.
 | right-click | the ball hasn't moved since the previous frame (copies that position); moves on |
 | `d` / `a` | next / previous frame without changing anything, to go back and fix a click |
 | `i` | fills gaps of up to 5 unlabelled frames between two labelled balls, in a straight line |
+| `t` | hides or shows the orange trail and the green marker (press again to bring them back) |
 | `s` | save |
 | `q` / Esc | save and quit |
 

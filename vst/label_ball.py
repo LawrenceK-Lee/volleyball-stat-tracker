@@ -10,7 +10,7 @@ and listed in the sidecar json; reopening the rally restores them as unlabelled.
 Keys: left-click = ball here (and next frame), n = no ball visible (and next frame),
       right-click = same position as the previous frame (and next frame),
       d / a = next / previous frame without labelling, i = fill gaps of up to 5 frames between
-      labelled frames by interpolation, s = save, q / Esc = save and quit (rerun to resume).
+      labelled frames by interpolation, t = hide/show the trail and label markers, s = save, q / Esc = save and quit (rerun to resume).
 """
 
 from __future__ import annotations
@@ -55,6 +55,9 @@ def interpolate_gaps(labels: pd.DataFrame, max_gap: int = 5) -> pd.DataFrame:
                 k = (out.at[i, "Frame"] - fa) / gap
                 out.loc[i, ["Visibility", "X", "Y"]] = [1, round(xa + (xb - xa) * k), round(ya + (yb - ya) * k)]
     return out
+
+
+TRAIL_CLEAR_PX = 25  # trail dots closer than this (display px) to the latest label are not drawn
 
 
 def _sidecar(csv_path: Path) -> Path:
@@ -117,20 +120,24 @@ def label(clip: Path, csv_path: Path) -> None:
 
     todo = np.flatnonzero(labels.Visibility.values < 0)
     i = int(todo[0]) if len(todo) else 0  # resume at the first unlabelled frame
+    show_marks = True
     while True:
-        img = frames[i].copy()
-        for j in range(max(0, i - 8), i):  # recent labels as a trail
-            r = labels.iloc[j]
-            if r.Visibility == 1:
-                cv2.circle(img, (int(r.X), int(r.Y)), 3, (0, 200, 255), -1)
+        img = frames[i]
+        disp = cv2.resize(img, None, fx=scale, fy=scale) if scale < 1 else img.copy()
         r = labels.iloc[i]
-        if r.Visibility == 1:
-            cv2.circle(img, (int(r.X), int(r.Y)), 10, (0, 255, 0), 2)
-        disp = cv2.resize(img, None, fx=scale, fy=scale) if scale < 1 else img
+        if show_marks:  # thin hollow rings so the ball underneath stays visible; t hides them
+            trail = labels.iloc[max(0, i - 8):i]
+            trail = trail[trail.Visibility == 1][["X", "Y"]].to_numpy(float) * scale
+            if len(trail):  # keep the area around the latest position clear: the ball is near there now
+                far = np.hypot(*(trail - trail[-1]).T) > TRAIL_CLEAR_PX
+                for x, y in trail[far]:
+                    cv2.circle(disp, (int(x), int(y)), 2, (0, 200, 255), -1, cv2.LINE_AA)
+            if r.Visibility == 1:
+                cv2.circle(disp, (int(r.X * scale), int(r.Y * scale)), 14, (0, 255, 0), 1, cv2.LINE_AA)
         done = int((labels.Visibility >= 0).sum())
         status = {-1: "unlabelled", 0: "no ball", 1: "ball"}[int(r.Visibility)]
         cv2.rectangle(disp, (0, 0), (disp.shape[1], 26), (0, 0, 0), -1)
-        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move i=interp s=save q=quit",
+        cv2.putText(disp, f"frame {i}/{n - 1}  [{status}]  labelled {done}/{n}   click=ball n=none rclick=same a/d=move i=interp t=hide marks s=save q=quit",
                     (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
         cv2.imshow(win, disp)
         key = cv2.waitKey(20) & 0xFF
@@ -150,6 +157,8 @@ def label(clip: Path, csv_path: Path) -> None:
             i = max(0, i - 1)
         elif key == ord("i"):
             labels = interpolate_gaps(labels)
+        elif key == ord("t"):
+            show_marks = not show_marks
         elif key == ord("s"):
             save()
         elif key in (ord("q"), 27):
